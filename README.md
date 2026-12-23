@@ -1,87 +1,99 @@
-# RFID Kart Frame Analizi (RC522 + Arduino)
+# RFID Frame Analysis with RC522 and Arduino
 
-Bu proje, RC522 RFID okuyucu modülü (MFRC522 entegresi) kullanılarak MIFARE Classic kartlardan UID verisinin okunması, alınan verinin terminalde hem bayt hem de bit düzeyinde analiz edilmesi amacıyla geliştirilmiştir.
+Reads the UID of a MIFARE Classic card with an RC522 module and prints the anti-collision frame on the serial port, byte by byte and bit by bit. A Python script for an RTL-SDR that looks for 13.56 MHz bursts is included as an experiment.
 
-## Donanım Gereksinimleri
+## What it does
 
-- RC522 RFID okuyucu (MFRC522 entegresi)
-- MIFARE Classic 1K RFID kart (herhangi bir 13.56mhz kart)
-- ATmega328 tabanlı Arduino (Uno, Nano, vb.)
-- USB – UART bağlantısı
-- Bilgisayar (Windows, Linux, macOS)
+- Detects ISO/IEC 14443A cards
+- Prints the UID as bytes and as bits
+- Computes the BCC (the XOR of the UID bytes)
+- Shows the parts of the frame one after the other
+- `tools/nfc_detect.py` watches 13.56 MHz with an RTL-SDR and prints a rough bit and hex dump of the bursts it finds
 
-## Yazılım Gereksinimleri
+## Hardware
 
-- Arduino IDE
-- Serial terminal programı (PuTTY, minicom, miniterm veya arduino seri port vs.)
-- [MFRC522 Arduino Kütüphanesi]
+| Part | Qty | Note |
+|---|---|---|
+| Arduino Uno or Nano | 1 | Any ATmega328 board |
+| RC522 RFID module | 1 | MFRC522 chip, runs at 3.3 V |
+| MIFARE Classic 1K card | 1 | Or another 13.56 MHz card |
+| RTL-SDR dongle | 1 | Only for the Python script |
 
-## Özellikler
+## Wiring
 
-- ISO/IEC 14443A uyumlu kart algılama
-- Kart UID’sinin bayt ve bit düzeyinde gösterimi
-- BCC (Block Check Character) hesaplama (XOR ile)
-- CRC_A notu (donanımsal olarak RC522 tarafından hesaplanır)
-- RFID frame yapısının adım adım terminalde gösterimi
+| Arduino pin | Goes to |
+|---|---|
+| D10 | RC522 SDA (SS) |
+| D13 | RC522 SCK |
+| D11 | RC522 MOSI |
+| D12 | RC522 MISO |
+| D9 | RC522 RST |
+| 3.3V and GND | RC522 power. Do not use 5 V |
 
-## Örnek Seri Port Çıktısı
+![Wiring](docs/wiring.png)
 
-=== RFID Frame Detayları ===
-[Start Bit] 1
-[Command] 0x93
-[UID - 4 Byte] 0x04 0xA7 0x22 0x5F
-[UID - Bit Düzeyi]
-Byte 0: 00000100
-Byte 1: 10100111
-Byte 2: 00100010
-Byte 3: 01011111
-[BCC - XOR]: 0xFC
-[CRC_A] (Atlanıyor - donanımsal hesaplanır)
+## Libraries
 
+- [MFRC522](https://github.com/miguelbalboa/rfid) for the sketch
+- `numpy` and `pyrtlsdr` for the Python script
 
-## RFID Frame Yapısı
+## Build and upload
 
-Aşağıdaki bileşenler RC522 tarafından okunan RFID frame’in parçalarıdır:
+1. Install MFRC522 with the Arduino Library Manager.
+2. Open `firmware/rfid_uid_catcher/rfid_uid_catcher.ino`, pick your board and port, and upload.
 
-- **Komut Baytı (`0x93`)**: Anti-collision komutu
-- **UID (4–7–10 bayt)**: Kartın benzersiz tanımlayıcı numarası
-- **BCC**: UID baytlarının XOR toplamı
-- **CRC_A**: Donanımsal hata kontrol kodu (görünmez, MFRC522 tarafından hesaplanır)
+The serial monitor runs at 115200 baud.
 
-## Kod Dosyası
+For the script:
 
-Tüm kaynak kod `.ino` klasöründe yer almaktadır:
+    pip install numpy pyrtlsdr
+    python3 tools/nfc_detect.py
 
+## Usage
 
-## Yazma Özelliği Hakkında
+Hold a card to the reader. The serial port shows the frame. The labels are printed in Turkish.
 
-MFRC522 sadece okuma değil, **yazma** da yapabilir.  
-MIFARE Classic kartlardaki belirli bloklara veri yazılabilir, ancak:
+    === RFID Frame Detayları ===
+    [Start Bit] 1
+    [Command] 0x93
+    [UID - 4 Byte] 0x04 0xA7 0x22 0x5F
+    [UID - Bit Düzeyi]
+    Byte 0: 00000100
+    Byte 1: 10100111
+    Byte 2: 00100010
+    Byte 3: 01011111
+    [BCC - XOR]: 0xFC
+    [CRC_A] (Atlanıyor - donanımsal hesaplanır)
 
-- Yazma işlemi kalıcıdır.
-- Yanlış yazım durumunda kart tamamen kilitlenebilir.
-- Erişim anahtarları ve kontrol bitleri yanlış yapılandırılırsa kart kullanılamaz hâle gelir.
+The parts of the frame:
 
-Bu nedenle yalnızca test amaçlı **boş veya klon kartlar** kullanılması önerilir.
+- **Command byte `0x93`** The anti-collision command
+- **UID** The identifier of the card, 4, 7 or 10 bytes
+- **BCC** The XOR of the UID bytes
+- **CRC_A** The checksum, computed inside the MFRC522 and not visible to the sketch
 
-## Yasal Uyarı
+## Notes
 
-Bu proje yalnızca teknik test ve eğitim amaçlıdır.
+- The MFRC522 can also write. This project does not, on purpose. Writing to a MIFARE Classic card is permanent, and wrong access bits or keys can lock a card for good. Try such things only with blank cards.
+- The Python script is a rough experiment. It finds bursts by their strength and does not decode the protocol.
 
-Başkalarına ait RFID kartlara izinsiz erişim, veri okuma, yazma, kopyalama veya değiştirme gibi işlemler, yürürlükteki yasa ve yönetmeliklere göre suç teşkil edebilir.
+## Responsible use
 
-Lütfen tüm uygulamaları yalnızca size ait olan kartlarla, boş proximity kartları işleyerek, etik ve yasal sınırlar içinde gerçekleştiriniz.  
-Yasal sorumluluk tümüyle kullanıcıya aittir.
+This is an educational project. Capture, read or replay only signals, cards and devices that are yours or that you have permission to test. Radio rules differ from country to country, and following them is up to you.
 
-## Teşekkür & Lisans
+## License
 
+MIT. See [LICENSE](LICENSE).
 
-Email: theindustriesofengineering@gmail.com  
-Instagram: https://www.instagram.com/schematrix.io/  
-YouTube: https://www.youtube.com/@schematrix  
-TikTok: https://www.tiktok.com/@schematrix  
-Patreon: https://www.patreon.com/c/schematrix  
-Buy Me a Coffee: https://buymeacoffee.com/schematrix  
+## Contact
 
-Feel free to open issues or contribute to this repository!
+Schematrix, independent electronics design studio.
 
+- Email: theindustriesofengineering@gmail.com
+- Instagram: https://www.instagram.com/schematrix.io/
+- YouTube: https://www.youtube.com/@schematrix
+- TikTok: https://www.tiktok.com/@schematrix
+- Patreon: https://www.patreon.com/c/schematrix
+- Buy Me a Coffee: https://buymeacoffee.com/schematrix
+
+Issues and pull requests are welcome.
